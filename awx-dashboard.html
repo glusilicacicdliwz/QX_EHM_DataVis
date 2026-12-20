@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自动气象站 · 100组动态观测数据演示台</title>
+<style>
+  :root{
+    --bg:#0f1b2d; --panel:#16263c; --panel2:#1b2f4a; --line:#27405f;
+    --text:#dde9ff; --muted:#8aa3c4; --accent:#37b6ff; --ok:#3ddc84; --warn:#ffb648; --err:#ff5c5c; --miss:#9aa7b8;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; background:var(--bg); color:var(--text); padding:16px;}
+  header{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;}
+  h1{font-size:19px; font-weight:700; letter-spacing:.5px;}
+  h1 small{font-size:12px; color:var(--muted); font-weight:400; margin-left:8px;}
+  .live{display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted);}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--ok); box-shadow:0 0 8px var(--ok); animation:blink 1.2s infinite;}
+  @keyframes blink{50%{opacity:.35;}}
+  .grid{display:grid; gap:14px;}
+  .toolbar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px;}
+  .btn{padding:6px 13px; border-radius:7px; border:1px solid var(--line); background:var(--panel2); color:var(--text); cursor:pointer; font-size:12.5px; transition:.15s; user-select:none;}
+  .btn:hover{background:#22405e;}
+  .btn.primary{background:var(--accent); color:#04233f; border-color:var(--accent); font-weight:600;}
+  .btn.toggle-on{background:var(--accent); color:#04233f; border-color:var(--accent);}
+  .speed-sel{font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px;}
+  .speed-sel select{background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font-size:12px;}
+  .progress{display:flex; align-items:center; gap:10px; flex:1; min-width:220px;}
+  .progress input[type=range]{flex:1; accent-color:var(--accent);}
+  .progress .plabel{font-size:12px; color:var(--muted); white-space:nowrap;}
+  .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px;}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px;}
+  .card h3{font-size:12px; color:var(--muted); font-weight:500; margin-bottom:10px; letter-spacing:1px;}
+  .station{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;}
+  .st-item .k{font-size:11px; color:var(--muted);}
+  .st-item .v{font-size:15px; font-weight:600; margin-top:2px;}
+  .st-item .v code{background:var(--panel2); padding:2px 6px; border-radius:4px; font-size:13px; color:var(--accent);}
+  .metric .val{font-size:25px; font-weight:700; line-height:1.1;}
+  .metric .val.bump{animation:pop .45s;}
+  @keyframes pop{0%{transform:translateY(-5px); opacity:.4; filter:brightness(2);} 100%{transform:none; opacity:1;}}
+  .metric .unit{font-size:13px; color:var(--muted); margin-left:3px;}
+  .metric .sub{font-size:11px; color:var(--muted); margin-top:4px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  .metric .sub b.time{color:var(--text); font-weight:600;}
+  .qc{display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:20px; font-size:11px; border:1px solid;}
+  .qc.q0{color:var(--ok); border-color:var(--ok);}
+  .qc.q1{color:var(--warn); border-color:var(--warn);}
+  .qc.q2{color:var(--err); border-color:var(--err);}
+  .qc.q8{color:var(--miss); border-color:var(--miss);}
+  .qc.q9{color:var(--muted); border-color:var(--line);}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px;}
+  .panel>h3{font-size:13px; color:var(--muted); font-weight:600; letter-spacing:1px; margin-bottom:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+  .legend-pills{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;}
+  .pill{padding:5px 12px; border-radius:20px; font-size:12px; cursor:pointer; border:1px solid var(--line); background:var(--panel2); color:var(--muted); user-select:none; transition:.15s;}
+  .pill.active{background:var(--accent); color:#04233f; border-color:var(--accent); font-weight:600;}
+  #chartWrap{position:relative; width:100%; height:400px;}
+  #chart{width:100%; height:400px; display:block;}
+  .tooltip{position:absolute; pointer-events:none; background:rgba(8,18,32,.94); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:12px; line-height:1.6; display:none; z-index:10; max-width:240px;}
+  .tooltip .tt{color:var(--muted); font-size:11px; margin-bottom:2px;}
+  .tooltip .row{display:flex; justify-content:space-between; gap:14px;}
+  .tooltip .dotc{display:inline-block; width:8px;height:8px;border-radius:50%; margin-right:6px;}
+  #frame{font-family:"SFMono-Regular",Consolas,"Courier New",monospace; font-size:12.5px; background:#0a1424; border:1px dashed var(--line); border-radius:8px; padding:14px; word-break:break-all; line-height:2; margin-bottom:8px; color:var(--text);}
+  #frame.flash{animation:frameflash .5s;}
+  @keyframes frameflash{0%{background:#1c3a5c;} 100%{background:#0a1424;}}
+  .fk{color:var(--muted);} .fv{color:var(--accent);} .fseg{color:var(--warn);}
+  .tabwrap{overflow-x:auto;}
+  table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  th, td{border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top;}
+  th{background:var(--panel2); color:var(--muted); font-weight:600; white-space:nowrap;}
+  .seg{font-family:Consolas,monospace; color:var(--accent);}
+  tr{transition:background .15s;}
+  tbody tr:hover{background:#1c3350;}
+  .no-data{display:flex; align-items:center; justify-content:center; height:360px; color:var(--muted); font-size:14px;}
+  details.raw{margin-top:4px;}
+  details.raw summary{cursor:pointer; color:var(--muted); font-size:12.5px; padding:6px 0; user-select:none;}
+  details.raw[open] summary{margin-bottom:8px;}
+  .raw-table{max-height:360px; overflow:auto; border:1px solid var(--line); border-radius:6px;}
+  .raw-table table th{position:sticky; top:0; z-index:1;}
+  .raw-table tr.cur{ background:#13324d; }
+  .raw-table tr.cur td{ color:var(--accent); font-weight:600;}
+  .hint{font-size:11.5px; color:var(--muted); margin-top:10px; line-height:1.7;}
+  .hint b{color:var(--accent); font-weight:600;}
+  footer{margin-top:16px; font-size:11.5px; color:var(--muted); text-align:center; line-height:1.8;}
+  @media (max-width:640px){ #chartWrap,#chart{height:320px;} }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>自动气象站 · 100组动态观测数据演示<small>内置100条合法 BG 数据帧 · 自动播放</small></h1>
+  <div class="live"><span class="dot"></span><span id="playState">播放中</span> · 当前组 <b id="idxLabel">1 / 100</b></div>
+</header>
+
+<div class="grid">
+
+  <!-- 播放控制 -->
+  <div class="panel">
+    <h3>🎛️ 播放控制（每 1 条 = 1 分钟观测，进度条可拖动跳转）</h3>
+    <div class="toolbar">
+      <button class="btn" id="btnFirst">⏮ 首条</button>
+      <button class="btn" id="btnPrev">上一条</button>
+      <button class="btn primary" id="btnPlay">⏸ 暂停</button>
+      <button class="btn" id="btnNext">下一条</button>
+      <button class="btn" id="btnLast">末条 ⏭</button>
+      <div class="speed-sel">速度
+        <select id="speed">
+          <option value="1600">0.5×</option>
+          <option value="1000" selected>1×</option>
+          <option value="500">2×</option>
+          <option value="200">5×</option>
+        </select>
+      </div>
+      <div class="progress">
+        <input type="range" id="rangeIdx" min="0" max="99" value="0">
+        <span class="plabel" id="plabel">01:00 / 第 1 条</span>
+      </div>
+    </div>
+    <div id="curTime" style="font-size:15px;font-weight:600;color:var(--accent);"></div>
+  </div>
+
+  <!-- 台站信息 -->
+  <div class="panel">
+    <h3>📌 台站基本信息（数据包头固定字段 · 100组共用不变）</h3>
+    <div class="station">
+      <div class="st-item"><div class="k">区站号 <code>QZ</code></div><div class="v"><code>54511</code></div></div>
+      <div class="st-item"><div class="k">纬度</div><div class="v">39°56&#8242;00&#8243;</div></div>
+      <div class="st-item"><div class="k">经度</div><div class="v">116°34&#8242;00&#8243;</div></div>
+      <div class="st-item"><div class="k">拔海高度（海拔）</div><div class="v">5.0 m</div></div>
+      <div class="st-item"><div class="k">服务类型 <code>ST</code></div><div class="v">03 · 区域气象站</div></div>
+      <div class="st-item"><div class="k">设备标识 <code>DI</code></div><div class="v"><code>YTMP</code> 智能气温测量仪</div></div>
+      <div class="st-item"><div class="k">设备 ID</div><div class="v">000（基准）</div></div>
+      <div class="st-item"><div class="k">帧标识 <code>FI</code></div><div class="v">001 · 分钟实时</div></div>
+      <div class="st-item"><div class="k">观测时制 · 日界</div><div class="v">北京时 · 20时</div></div>
+    </div>
+  </div>
+
+  <!-- 最新数值 -->
+  <div class="panel">
+    <h3>🌡️ 当前组最新观测数值（切到下一组即刷新）</h3>
+    <div class="cards" id="metricCards"></div>
+  </div>
+
+  <!-- 历史折线图 -->
+  <div class="panel">
+    <h3>📈 滚动历史折线图（随播放右移 · 最近60条 · 悬停看数值与质控）</h3>
+    <div class="legend-pills" id="pills"></div>
+    <div id="chartWrap"><svg id="chart"></svg><div class="tooltip" id="tooltip"></div></div>
+    <div class="hint">※ 播放到不同组时，可观察到 <b>缺测(8)断线</b>、<b>错误(2)红叉</b>、<b>可疑(1)黄色</b> 等质控效果随数据流动出现。</div>
+  </div>
+
+  <!-- 完整数据帧 -->
+  <div class="panel">
+    <h3>🧾 当前组的完整最小 BG 数据帧（气温要素 + 设备状态 · 字段着色 · 校验码逐帧重算）</h3>
+    <div id="frame"></div>
+    <div class="tabwrap">
+      <table id="parseTable">
+        <thead><tr><th style="width:130px;">数据段</th><th style="width:170px;">字段</th><th style="width:120px;">本组值</th><th>字段说明</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 内置100组数据清单 -->
+  <div class="panel">
+    <details class="raw">
+      <summary>🗂️ 内置 100 组随机生成数据清单（点击展开 · 满足最小字段定义 + 质控 + 状态 · 当前组高亮并自动滚动）</summary>
+      <div class="raw-table">
+        <table id="rawTable">
+          <thead><tr>
+            <th>#</th><th>观测时间(北京时)</th><th>气温℃</th><th>QC</th><th>湿度%</th><th>QC</th>
+            <th>本站气压hPa</th><th>QC</th><th>风速m/s</th><th>QC</th><th>风向°</th><th>QC</th>
+            <th>能见度m</th><th>QC</th><th>降水mm</th><th>QC</th><th>自检z</th><th>主板电压V</th><th>内部温度℃</th><th>校验码</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+
+  <!-- 字段说明 -->
+  <div class="panel">
+    <h3>📋 字段说明手册（摘自《智能气温测量仪-I型·规范性附录A》BG 帧）</h3>
+    <div class="tabwrap">
+      <table id="fieldTable">
+        <thead><tr><th style="width:150px;">字段</th><th style="width:150px;">定长/示例</th><th>具体要求</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<footer>
+  数据格式参考：WMO ET-AWS-4 功能规范 与 《智能气温/湿度测量仪-I型功能规格需求书》规范性附录A「BG…ED」数据帧。<br>
+  内置 100 组数据为本地随机模拟生成（含质控注入），仅作前端动态演示，不代表真实观测。
+</footer>
+
+<script>
+"use strict";
+/* ============ 1) 要素定义 ============ */
+const ELEMS = [
+  {code:"TEMPA", name:"气温", unit:"℃", dec:1, color:"#37b6ff"},
+  {code:"HUMIA", name:"相对湿度", unit:"%", dec:0, color:"#3ddc84"},
+  {code:"PRESA", name:"本站气压", unit:"hPa", dec:1, color:"#c07bff"},
+  {code:"WSPDA", name:"瞬时风速", unit:"m/s", dec:1, color:"#ffb648"},
+  {code:"WDIRA", name:"瞬时风向", unit:"°", dec:0, color:"#ff7a9c"},
+  {code:"VISIA", name:"1min能见度", unit:"m", dec:0, color:"#5ce6d0"},
+  {code:"PRECA", name:"分钟降水量", unit:"mm", dec:1, color:"#59a7ff"}
+];
+const QC = {0:["正确","q0"],1:["可疑","q1"],2:["错误","q2"],8:["缺测","q8"],9:["未质控","q9"]};
+
+/* ============ 2) 确定性随机源 ============ */
+let _seed = 20251220;
+const rnd = () => { _seed = (_seed * 1103515245 + 12345) & 0x7fffffff; return _seed / 0x7fffffff; };
+
+/* ============ 3) 生成 100 组合法数据帧记录 ============ */
+const N = 100;                 // 100 组
+const STEP_SEC = 60;           // 每组间隔 1 分钟
+const BJ = 8*3600;             // 北京时偏移
+const startUTC = Date.UTC(2025, 11, 10, 12, 0, 0)/1000; // 北京时间 2025-12-10 20:00
+
+const RAW = [];                // {ts, vals:{code:val}, qcs:{code:qc}, z, vX, wA}
+for (let i = 0; i < N; i++) {
+  const ts = startUTC + i * STEP_SEC;
+  const th = i / 24 * Math.PI * 2;      // 日周期参考
+  const vals = {
+    TEMPA: +(22 + 5.5*Math.sin(i/12) + 1.1*Math.sin(i/3.2) + (rnd()-0.5)*1.2).toFixed(1),
+    HUMIA: Math.max(0, Math.min(100, Math.round(68 - 9*Math.sin(i/12) + (rnd()-0.5)*7))),
+    PRESA: +(1005.6 + 2.2*Math.sin(i/30) + 0.4*Math.sin(i/7) + (rnd()-0.5)*0.6).toFixed(1),
+    WSPDA: +Math.max(0, (3.9 + 2.6*Math.sin(i/8+0.5) + 1.4*Math.sin(i/2.7) + (rnd()-0.5)*2.2)).toFixed(1),
+    WDIRA: Math.round((200 + 70*Math.sin(i/6) + (rnd()-0.5)*44 + 360) % 360),
+    VISIA: Math.max(200, Math.min(99999, Math.round(8200 + 2600*Math.sin(i/22) + (rnd()-0.5)*1600))),
+    PRECA: (i % 23 === 7 && rnd() < 0.75) ? + (rnd()*1.6).toFixed(1) : 0
+  };
+  const qcs = { TEMPA:0, HUMIA:0, PRESA:0, WSPDA:0, WDIRA:0, VISIA:0, PRECA:0 };
+  RAW.push({ ts, vals, qcs, z:0, vX:+((12.5 + 0.12*Math.sin(i/5) + (rnd()-0.5)*0.08).toFixed(1)), wA:+( (14 + 7*Math.sin(i/9) + (rnd()-0.5)*1.5).toFixed(1)) });
+}
+/* 注入质控样本 */
+RAW[23].vals.HUMIA = null; RAW[23].qcs.HUMIA = 8;                // 缺测
+RAW[28].vals.PRECA = null; RAW[28].qcs.PRECA = 8;                // 缺测
+RAW[44].qcs.TEMPA = 1;                                          // 可疑
+RAW[57].qcs.PRESA = 1; RAW[57].vals.PRESA = +(RAW[57].vals.PRESA+0.3).toFixed(1); // 可疑
+RAW[72].vals.WSPDA = 999;   RAW[72].qcs.WSPDA = 2;               // 错误
+RAW[33].qcs.WDIRA = 1;                                          // 可疑
+RAW[45].z = 1; RAW[45].vX = 11.7;                               // 自检异常+电压偏低
+RAW[81].vals.VISIA = null; RAW[81].qcs.VISIA = 8;                // 缺测
+
+/* ============ 4) 工具函数 ============ */
+const fc = n => String(n).padStart(2, "0");
+function bjDate(ts){ return new Date((ts + BJ) * 1000); }
+function bjDT(ts){ const d = bjDate(ts); return `${d.getUTCFullYear()}-${fc(d.getUTCMonth()+1)}-${fc(d.getUTCDate())} ${fc(d.getUTCHours())}:${fc(d.getUTCMinutes())}:${fc(d.getUTCSeconds())}`; }
+function bjCompact(ts){ const d = bjDate(ts); return `${d.getUTCFullYear()}${fc(d.getUTCMonth()+1)}${fc(d.getUTCDate())}${fc(d.getUTCHours())}${fc(d.getUTCMinutes())}${fc(d.getUTCSeconds())}`; }
+function fmtVal(v, dec){ return (v == null) ? "—" : v.toFixed(dec); }
+
+/* ============ 5) 播放引擎状态 ============ */
+let idx = 0;                 // 当前播放指针 0..99
+let playing = true;
+let speed = 1000;            // ms/条
+let timer = null;
+let curWin = { arr: RAW.slice(0,1), start:0 };  // 当前渲染窗口
+
+const el = id => document.getElementById(id);
+
+/* ============ 6) 窗口与渲染 ============ */
+const WIN = 60;  // 折线图滚动窗口条数
+function getWindow(){
+  const start = Math.max(0, idx - (WIN - 1));
+  return { arr: RAW.slice(start, idx + 1), start, len: idx - start + 1 };
+}
+
+function renderAll(){
+  const rec = RAW[idx];
+  // —— 顶栏状态 ——
+  el("idxLabel").textContent = `${idx + 1} / 100`;
+  el("playState").textContent = playing ? "播放中" : "已暂停";
+  el("curTime").textContent = `当前观测时间（北京时）：${bjDT(rec.ts)}`;
+  el("plabel").textContent = `第 ${idx+1} 条 · ${bjDate(rec.ts).getUTCHours()}:${fc(bjDate(rec.ts).getUTCMinutes())}`;
+  el("rangeIdx").value = idx;
+  el("btnPlay").textContent = playing ? "⏸ 暂停" : "▶ 播放";
+
+  renderCards(rec);
+  curWin = getWindow();
+  drawChart();
+  renderFrame(rec);
+  renderRawTable();
+}
+
+/* —— 最新数值卡片 —— */
+function renderCards(rec){
+  const wrap = el("metricCards");
+  wrap.innerHTML = "";
+  ELEMS.forEach(e => {
+    const v = rec.vals[e.code], q = rec.qcs[e.code], qi = QC[q] || QC[9];
+    const c = document.createElement("div");
+    c.className = "card metric";
+    c.innerHTML = `<h3>${e.name} <code style="font-size:10px;color:#8aa3c4">${e.code}</code></h3>
+      <div class="val">${fmtVal(v, e.dec)}<span class="unit">${e.unit}</span></div>
+      <div class="sub"><b class="time">${bjDT(rec.ts).slice(11)}</b><span class="qc ${qi[1]}">质控·${qi[0]}</span></div>`;
+    wrap.appendChild(c);
+  });
+}
+
+/* —— 折线图（字符串拼接 SVG，双保险：div嵌套由 innerHTML 一次性写入）—— */
+const svgE = el("chart"), tipE = el("tooltip");
+const NS = "http://www.w3.org/2000/svg";
+let W = 0, H = 0;
+const pad = { l: 58, r: 20, t: 14, b: 34 };
+const active = new Set([ELEMS[0].code]);
+
+function measure(){ const r = svgE.getBoundingClientRect(); W = r.width; H = r.height; }
+
+function drawChart(){
+  measure();
+  const win = curWin, n = win.len;
+  const activeArr = ELEMS.filter(e => active.has(e.code));
+  if (!activeArr.length) { svgE.innerHTML = ""; return; }
+  if (n === 0) { svgE.innerHTML = ""; return; }
+
+  const xOf = i => pad.l + (n === 1 ? 0 : i / (n - 1) * (W - pad.l - pad.r));
+  // 各要素窗口范围（忽略 null / 错误 999）
+  const ranges = activeArr.map(e => {
+    const vs = [];
+    for (const d of win.arr) { const v = d.vals[e.code]; if (v != null && v < 8000) vs.push(v); }
+    if (!vs.length) return { min: 0, max: 1 };
+    let mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs);
+    const m = (mx - mn) * 0.12 || 0.5; return { min: mn - m, max: mx + m };
+  });
+  const yOf = (v, r) => pad.t + (1 - (v - r.min) / ((r.max - r.min) || 1)) * (H - pad.t - pad.b);
+  const multi = activeArr.length > 1;
+
+  let s = `<defs><filter id="glow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  activeArr.forEach((e, i) => { s += `<linearGradient id="g${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${e.color}" stop-opacity="0.28"/><stop offset="100%" stop-color="${e.color}" stop-opacity="0.02"/></linearGradient>`; });
+  s += `</defs>`;
+
+  // 网格 + 左轴（第一要素）
+  const r0 = ranges[0];
+  const span = r0.max - r0.min;
+  for (let k = 0; k <= 4; k++) {
+    const v = r0.min + span * k / 4;
+    const y = yOf(v, r0);
+    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" stroke="#1d3350" stroke-width="1"/>`;
+    s += `<text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" fill="#8aa3c4" font-size="10.5">${v.toFixed(1)}</text>`;
+  }
+  // 时间刻度
+  const tickStep = Math.max(1, Math.round(n / 6));
+  for (let j = 0; j < n; j += tickStep) {
+    const d = bjDate(win.arr[j].ts);
+    s += `<line x1="${xOf(j)}" x2="${xOf(j)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#16263c" stroke-width="1"/>`;
+    s += `<text x="${xOf(j)}" y="${H - 12}" text-anchor="middle" fill="#8aa3c4" font-size="10.5">${fc(d.getUTCHours())}:${fc(d.getUTCMinutes())}</text>`;
+  }
+  // 右轴图例（各要素范围）
+  activeArr.forEach((e, i) => {
+    const r = ranges[i];
+    s += `<text x="${W - pad.r}" y="${pad.t + i * 15 + 8}" text-anchor="end" fill="${e.color}" font-size="11">${e.name} ${r.min.toFixed(e.dec)}–${r.max.toFixed(e.dec)} ${e.unit}</text>`;
+  });
+
+  // 各要素曲线（null/缺席 → 断线；错误红叉）
+  activeArr.forEach((e, ei) => {
+    const r = ranges[ei];
+    let path = "", prevNull = true;
+    const crosses = [];
+    for (let j = 0; j < n; j++) {
+      const v = win.arr[j].vals[e.code], q = win.arr[j].qcs[e.code];
+      const x = xOf(j);
+      if (v == null || q === 8) { path = ""; prevNull = true; continue; }
+      if (q === 2) { crosses.push([x, yOf(v, r)]); path = ""; prevNull = true; continue; }
+      const y = yOf(v, r);
+      if (prevNull) { path += `M${x.toFixed(1)} ${y.toFixed(1)}`; prevNull = false; }
+      else { path += `L${x.toFixed(1)} ${y.toFixed(1)}`; }
+    }
+    if (path && path.indexOf("NaN") === -1) {
+      if (!multi) s += `<path d="${path} L${xOf(n-1).toFixed(1)} ${H - pad.b} L${xOf(0).toFixed(1)} ${H - pad.b} Z" fill="url(#g${ei})"/>`;
+      s += `<path d="${path}" fill="none" stroke="${e.color}" stroke-width="${multi ? 2.2 : 2.6}" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/>`;
+    }
+    crosses.forEach(p => { s += `<g><line x1="${p[0]-4}" y1="${p[1]-4}" x2="${p[0]+4}" y2="${p[1]+4}" stroke="#ff5c5c" stroke-width="2"/><line x1="${p[0]-4}" y1="${p[1]+4}" x2="${p[0]+4}" y2="${p[1]-4}" stroke="#ff5c5c" stroke-width="2"/></g>`; });
+  });
+  svgE.innerHTML = s;
+
+  /* —— 悬停 tooltip —— */
+  svgE.onmousemove = function(ev){
+    const rect = svgE.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const j = Math.round((mx - pad.l) / ((W - pad.l - pad.r) / Math.max(1, n - 1)));
+    if (j < 0 || j >= n) { tipE.style.display = "none"; return; }
+    const d = win.arr[j];
+    let rows = "";
+    activeArr.forEach(e => {
+      const v = d.vals[e.code], q = d.qcs[e.code], qi = QC[q] || QC[9];
+      rows += `<div class="row"><span><span class="dotc" style="background:${e.color}"></span>${e.name}</span><span>${fmtVal(v, e.dec)} ${e.unit} · <b class="qc ${qi[1]}" style="font-size:10px;padding:0 5px">${qi[0]}</b></span></div>`;
+    });
+    tipE.innerHTML = `<div class="tt">${bjDT(d.ts)}</div>${rows}`;
+    tipE.style.display = "block";
+    tipE.style.left = Math.min(mx + 14, W - 250) + "px";
+    tipE.style.top = (my()) + "px";
+    function my(){ return Math.min(ev.clientY - rect.top - 10, H - 160); }
+  };
+  svgE.onmouseleave = () => { tipE.style.display = "none"; };
+}
+
+/* —— 完整 BG 数据帧（气温最小要素 + 状态）—— */
+function buildFrame(rec){
+  // 固定包头字段
+  const OBS = bjCompact(rec.ts);
+  const tempa = rec.vals.TEMPA;
+  const valStr = (tempa == null) ? "////" : String(Math.round(tempa * 10)).padStart(4, "0");
+  const qcStr = String(rec.qcs.TEMPA == null ? 0 : rec.qcs.TEMPA);
+  const zStr = String(rec.z);
+  const prefix = `BG,001,54511,395600,1163400,00050,03,YTMP,000,${OBS},001,001,04,TEMPA,${valStr},${qcStr},z,${zStr},xA,DC,xE,${rec.vX},wA,${rec.wA},`;
+  let sum = 0; for (const ch of prefix) sum += ch.charCodeAt(0);
+  const SUM = String(sum % 10000).padStart(4, "0");
+  return { text: prefix + SUM + ",ED", OBS, valStr, qcStr, zStr, SUM };
+}
+
+function renderFrame(rec){
+  const f = buildFrame(rec);
+  const fEl = el("frame");
+  // 分字段着色显示
+  const parts = f.text.split(",");
+  fEl.innerHTML = parts.map((p, i) => {
+    if (i === 0 || (i === parts.length - 1)) return `<b class="fseg">${p}</b>`;   // BG / ED
+    if (i === parts.length - 2) return `<b class="fv">${p}</b>`;                   // 校验码
+    return (i % 2 === 1) ? `<span class="fk">${p}</span>` : `<span class="fv">${p}</span>`;
+  }).join("<span class='fk'>,</span>");
+  fEl.classList.remove("flash"); void fEl.offsetWidth; fEl.classList.add("flash");
+
+  const rows = [
+    ["起始标识", "BG", "BG", "固定 2 字母，标志一帧开始"],
+    ["数据包头 / 版本号", "001", "001", "3 位数字，数据格式版本号"],
+    ["数据包头 / 区站号", "54511", "54511", "5 位字符，气象台站代码"],
+    ["数据包头 / 纬度", "395600", "395600", "6 位，度分秒各 2 位，高位补0 → 39°56′00″"],
+    ["数据包头 / 经度", "1163400", "1163400", "7 位，度3位、分秒各2位 → 116°34′00″"],
+    ["数据包头 / 拔海高度", "00050", "00050", "5 位，保留1位小数×10记录 → 5.0 m（海拔）"],
+    ["数据包头 / 服务类型", "03", "03", "03 = 区域气象站"],
+    ["数据包头 / 设备标识位", "YTMP", "YTMP", "Y+缩写，YTMP=智能气温测量仪"],
+    ["数据包头 / 设备 ID", "000", "000", "同站同类设备从000编号（000=基准）"],
+    ["数据包头 / 观测时间", "14位", f.OBS, "北京时 yyyyMMddhhmmss（随播放变化）"],
+    ["数据包头 / 帧标识", "001", "001", "0实时+01分钟 = 分钟实时数据"],
+    ["数据包头 / 观测要素变量数", "001", "001", "本帧含 1 个气象要素"],
+    ["数据包头 / 设备状态变量数", "04", "04", "本帧含 z/xA/xE/wA 共 4 个状态"],
+    ["数据主体·观测 / 要素名", "TEMPA", "TEMPA", "气温（分钟观测要素）"],
+    ["数据主体·观测 / 要素值", "4位", f.valStr, `原值×10 取整输出 → ${fmtVal(rec.vals.TEMPA, 1)} ℃`],
+    ["数据主体·观测 / 质控码", "0/1/2/8", f.qcStr, "0正确 1可疑 2错误 8缺测（随播放变化）"],
+    ["数据主体·状态 / 自检状态", "z,0", `z,${f.zStr}`, "自检必输出：0正常 1异常（本组注入见清单）"],
+    ["数据主体·状态 / 供电类型", "xA,DC", "xA,DC", "直流供电"],
+    ["数据主体·状态 / 主板电压", "xE,V", `xE,${rec.vX}`, "单位 V，1 位小数（随播放缓慢变化）"],
+    ["数据主体·状态 / 内部温度", "wA,℃", `wA,${rec.wA}`, "单位 ℃，1 位小数（随播放缓慢变化）"],
+    ["校验码", "4位(十进制)", f.SUM, "整帧(含逗号)ASCII累加，高位溢出取低四位（逐帧重算）"],
+    ["结束标识", "ED", "ED", "固定 2 字符，标志一帧结束"]
+  ];
+  const tb = el("parseTable").querySelector("tbody");
+  tb.innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td><span class="seg">${r[2]}</span></td><td>${r[3]}</td></tr>`).join("");
+}
+
+/* —— 100 组数据清单 —— */
+function renderRawTable(){
+  const tb = el("rawTable").querySelector("tbody");
+  if (tb.dataset.built) {
+    // 仅更新高亮与校验
+    [...tb.children].forEach(tr => tr.classList.toggle("cur", +tr.dataset.i === idx));
+    const cur = tb.querySelector("tr.cur");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+    el("rangeIdx").value = idx;
+    return;
+  }
+  let html = "";
+  RAW.forEach((rec, i) => {
+    const cells = [i + 1, bjCompact(rec.ts)];
+    ELEMS.forEach(e => {
+      cells.push(rec.vals[e.code] == null ? "—" : fmtVal(rec.vals[e.code], e.dec));
+      cells.push(rec.qcs[e.code]);
+    });
+    cells.push(rec.z, rec.vX, rec.wA, buildFrame(rec).SUM);
+    const cls = i === idx ? 'class="cur"' : "";
+    html += `<tr ${cls} data-i="${i}">` + cells.map(c => `<td>${c}</td>`).join("") + "</tr>";
+  });
+  tb.innerHTML = html;
+  tb.dataset.built = "1";
+}
+
+/* ============ 7) 播放控制 ============ */
+function tick(){
+  idx = (idx + 1) % N;
+  renderAll();
+}
+function setPlaying(on){
+  playing = on;
+  if (on && !timer) { timer = setInterval(tick, speed); renderAll(); }
+  if (!on && timer) { clearInterval(timer); timer = null; renderAll(); }
+}
+
+el("btnPlay").onclick = () => setPlaying(!playing);
+el("btnFirst").onclick = () => { idx = 0; renderAll(); };
+el("btnPrev").onclick =  () => { idx = (idx - 1 + N) % N; renderAll(); };
+el("btnNext").onclick =  () => { idx = (idx + 1) % N; renderAll(); };
+el("btnLast").onclick =  () => { idx = N - 1; renderAll(); };
+el("rangeIdx").oninput = e => { idx = +e.target.value; renderAll(); };
+el("speed").onchange = e => {
+  speed = +e.target.value;
+  if (playing) { clearInterval(timer); timer = setInterval(tick, speed); }
+};
+
+/* ============ 8) 要素切换 ============ */
+el("pills").innerHTML = "";
+ELEMS.forEach(e => {
+  const b = document.createElement("div");
+  b.className = "pill" + (active.has(e.code) ? " active" : "");
+  b.dataset.code = e.code;
+  b.textContent = `${e.name} (${e.code})`;
+  b.onclick = () => {
+    active.has(e.code) ? active.delete(e.code) : active.add(e.code);
+    [...el("pills").children].forEach(x => x.classList.toggle("active", active.has(x.dataset.code)));
+    drawChart();
+  };
+  el("pills").appendChild(b);
+});
+
+/* ============ 9) 字段说明手册（静态） ============ */
+const FIELDS = [
+  ["起始标识", "BG（2字母）", "固定标识，标志一帧开始。"],
+  ["版本号", "001（3位数字）", "数据参照的格式版本号。"],
+  ["区站号", "54511（5位字符）", "气象台站代码，100组共用。"],
+  ["纬度", "395600（6位）", "度分秒各2位，高位不足补0，无秒记00。"],
+  ["经度", "1163400（7位）", "度3位、分秒各2位，高位补0。"],
+  ["拔海高度（海拔）", "00050（5位）", "保留1位小数、原值×10记录，高位补0；单位m。"],
+  ["服务类型", "03（2位）", "00基准…03区域气象站…18环境气象站。"],
+  ["设备标识位", "YTMP（4位字母）", "Y+英文缩写，如气温YTMP、湿度YHMS。"],
+  ["设备 ID", "000（3位）", "同站同类设备自000顺序编号；000为服务基准。"],
+  ["观测时间", "14位数字", "北京时 yyyyMMddhhmmss，20时为日界。"],
+  ["帧标识", "001（3位）", "首位0实时/1定时，后两位00秒、01~59分钟、60~83小时。"],
+  ["观测要素变量数", "001（3位）", "本帧输出的气象要素个数（000~999）。"],
+  ["设备状态变量数", "04（2位）", "状态变量个数（01~99），自检状态为必输出项。"],
+  ["观测要素名", "TEMPA", "要素编码，见《地面气象要素编码与数据格式》(GB/T 33695)。"],
+  ["观测要素值", "0267（例）", "原值×10^比例因子取整输出，按要素单位与小数位。"],
+  ["质量控制码", "0", "0正确/1可疑/2错误/8缺测/9未质控；错误数据不参与统计。"],
+  ["状态变量名", "z", "设备自检状态（第一个状态变量必须为z）。"],
+  ["状态值", "0", "0正常/1异常/2故障/3偏高/4偏低/5停止…"],
+  ["校验码", "3214（4位）", "从BG起至校验前全部字符（含逗号）ASCII累加，高位溢出取低四位。"],
+  ["结束标识", "ED（2字母）", "固定标识，标志一帧结束。"]
+];
+el("fieldTable").querySelector("tbody").innerHTML = FIELDS.map(f => `<tr><td><b>${f[0]}</b></td><td><code style="color:#37b6ff">${f[1]}</code></td><td>${f[2]}</td></tr>`).join("");
+
+/* ============ 10) 初始化 ============ */
+window.addEventListener("resize", () => { measure(); drawChart(); });
+renderAll();
+timer = setInterval(tick, speed);   // 自动开始播放
+</script>
+</body>
+</html>

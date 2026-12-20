@@ -1,0 +1,6 @@
+# 忽略临时/运行时产物
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+check.py
