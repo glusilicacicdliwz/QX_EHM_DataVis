@@ -50,6 +50,20 @@ python3 -m http.server 8000
 # 浏览器访问 http://localhost:8000/awx-dashboard.html
 ```
 
+## 在线预览（GitHub Pages）
+
+仓库已内置 GitHub Actions 自动部署（`.github/workflows/pages.yml`）。推送到 `main` 分支后，Actions 会自动构建并部署到 Pages：
+
+1. 在仓库 **Settings → Pages** 确认 `Build and deployment` 的 Source 为 **GitHub Actions**（或推送后首次会自动设为该方式）；
+2. 等待 Actions 运行完成（约 1~2 分钟）；
+3. 访问（首次需由 GitHub 自动分配）：
+
+```
+https://glusilicacicdliwz.github.io/QX_EHM_DataVis/
+```
+
+> 说明：`awx-dashboard.html` 会部署为站点根目录的 `index.html`，因此直接访问上述根地址即可打开页面。后续每次 push 到 `main` 都会自动重新部署。
+
 ## 目录结构
 
 ```

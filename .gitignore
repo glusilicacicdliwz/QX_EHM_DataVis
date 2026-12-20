@@ -4,3 +4,7 @@ __pycache__/
 .DS_Store
 *.log
 check.py
+
+# 打包产物不入库
+QX_EHM_DataVis_repo.zip
+*.zip
